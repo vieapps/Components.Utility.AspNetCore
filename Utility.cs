@@ -704,54 +704,29 @@ namespace net.vieapps.Components.Utility
 			});
 		}
 
-		static Dictionary<string, string> GetTrailers(this HttpContext context, Dictionary<string, string> headers = null)
-		{
-			headers = headers ?? new Dictionary<string, string>();
-			if (context.Items.TryGetValue("PipelineStopwatch", out var swatch) && swatch is Stopwatch stopwatch)
-			{
-				headers["X-Execution-Times"] = stopwatch.GetElapsedTimes();
-				var serverTiming = context.Items.TryGetValue("Server-Timing", out var srvTiming) && srvTiming is string ? srvTiming as string : "";
-				headers["Server-Timing"] = serverTiming + (serverTiming != "" ? ", " : "") + $"ngxOverall;dur={stopwatch.ElapsedMilliseconds}";
-			}
-			return headers;
-		}
-
-		static bool SetTrailers(this HttpContext context, bool declare = false)
-		{
-#if NETSTANDARD2_0
-			var isSupportsTrailers = false;
-#else
-			var isSupportsTrailers = context.Response.SupportsTrailers();
-			if (isSupportsTrailers && declare)
-			{
-				context.Response.DeclareTrailer("X-Execution-Times");
-				context.Response.DeclareTrailer("Server-Timing");
-			}
-#endif
-			return isSupportsTrailers;
-		}
-
-		static bool AppendTrailers(this HttpContext context)
-		{
-#if !NETSTANDARD2_0
-			if (context.SetTrailers())
-			{
-				context.GetTrailers().ForEach(kvp => context.Response.AppendTrailer(kvp.Key, kvp.Value));
-				return true;
-			}
-#endif
-			return false;
-		}
-
-		static void SetResponseHeaders(this HttpContext context, int statusCode, Dictionary<string, string> headers, bool useTrailers)
+		/// <summary>
+		/// Sets the headers of the HTTP response
+		/// </summary>
+		/// <param name="context"></param>
+		/// <param name="statusCode">The HTTP status code</param>
+		/// <param name="headers">The collection of headers</param>
+		public static void SetResponseHeaders(this HttpContext context, int statusCode, Dictionary<string, string> headers = null)
 		{
 			headers = (headers ?? new Dictionary<string, string>()).Normalize(new Dictionary<string, string>
 			{
 				["Server"] = AspNetCoreUtilityService.AddServerNameIntoResponseHeader ? context.GetServerName() : null,
 				["X-Powered-By"] = AspNetCoreUtilityService.AddPoweredByIntoResponseHeader ? $"{context.GetServerName()} {Assembly.GetCallingAssembly().GetVersion(false)}" : null
 			});
-			if (!useTrailers || !context.SetTrailers(true))
-				context.GetTrailers(headers);
+
+			long elapsedMilliseconds = -1;
+			if (context.Items.TryGetValue("PipelineStopwatch", out var swatch) && swatch is Stopwatch stopwatch)
+			{
+				elapsedMilliseconds = stopwatch.ElapsedMilliseconds;
+				headers["X-Execution-Times"] = elapsedMilliseconds.GetElapsedTimes();
+			}
+
+			if (context.Items.TryGetValue("Server-Timing", out var srvTiming) && srvTiming is string serverTiming)
+				headers["Server-Timing"] = serverTiming + (elapsedMilliseconds > 1 ? (serverTiming != "" ? ", " : "") + $"ngxOverall;dur={elapsedMilliseconds}" : "");
 
 			if (!AspNetCoreUtilityService.AddNodeIntoResponseHeader)
 				AspNetCoreUtilityService.BeRemovedNodeHeaders.ForEach(header => headers.Remove(header));
@@ -766,16 +741,7 @@ namespace net.vieapps.Components.Utility
 		}
 
 		/// <summary>
-		/// Sets the approriate headers of response
-		/// </summary>
-		/// <param name="context"></param>
-		/// <param name="statusCode">The HTTP status code</param>
-		/// <param name="headers">The HTTP headers</param>
-		public static void SetResponseHeaders(this HttpContext context, int statusCode, Dictionary<string, string> headers = null)
-			=> context.SetResponseHeaders(statusCode, headers, false);
-
-		/// <summary>
-		/// Sets the approriate headers of response
+		/// Sets the headers of the HTTP response
 		/// </summary>
 		/// <param name="context"></param>
 		/// <param name="statusCode">The HTTP status code</param>
@@ -836,7 +802,7 @@ namespace net.vieapps.Components.Utility
 				var requestETag = context.GetRequestETag();
 				if (!string.IsNullOrWhiteSpace(requestETag) && !eTag.Equals(requestETag))
 				{
-					context.SetResponseHeaders((int)HttpStatusCode.PreconditionFailed, new Dictionary<string, string> { ["Cache-Control"] = "private, no-cache, no-store" }, false);
+					context.SetResponseHeaders((int)HttpStatusCode.PreconditionFailed, new Dictionary<string, string> { ["Cache-Control"] = "private, no-cache, no-store" });
 					return;
 				}
 			}
@@ -868,12 +834,11 @@ namespace net.vieapps.Components.Utility
 				context.AppendCookies(cookies);
 
 			var statusCode = asPartialContent ? (int)HttpStatusCode.PartialContent : (int)HttpStatusCode.OK;
-			context.SetResponseHeaders(statusCode, headers, true);
+			context.SetResponseHeaders(statusCode, headers);
 #if !NETSTANDARD2_0
 			await context.Response.StartAsync(cancellationToken).ConfigureAwait(false);
 #endif
 			await context.Response.SendFileAsync(fileInfo.FullName, startBytes, length, cancellationToken).ConfigureAwait(false);
-			context.AppendTrailers();
 		}
 
 		/// <summary>
@@ -976,7 +941,7 @@ namespace net.vieapps.Components.Utility
 				var requestETag = context.GetRequestETag();
 				if (!string.IsNullOrWhiteSpace(requestETag) && !eTag.Equals(requestETag))
 				{
-					context.SetResponseHeaders((int)HttpStatusCode.PreconditionFailed, new Dictionary<string, string> { ["Cache-Control"] = "private, no-cache, no-store" }, false);
+					context.SetResponseHeaders((int)HttpStatusCode.PreconditionFailed, new Dictionary<string, string> { ["Cache-Control"] = "private, no-cache, no-store" });
 					return;
 				}
 			}
@@ -998,12 +963,11 @@ namespace net.vieapps.Components.Utility
 			if (asPartialContent && startBytes > 0)
 				stream.Seek(startBytes, SeekOrigin.Begin);
 
-			context.SetResponseHeaders(asPartialContent ? (int)HttpStatusCode.PartialContent : statusCode, headers, true);
+			context.SetResponseHeaders(asPartialContent ? (int)HttpStatusCode.PartialContent : statusCode, headers);
 #if !NETSTANDARD2_0
 			await context.Response.StartAsync(cancellationToken).ConfigureAwait(false);
 #endif
 			await StreamCopyOperation.CopyToAsync(stream, context.Response.Body, length, AspNetCoreUtilityService.BufferSize, cancellationToken).ConfigureAwait(false);
-			context.AppendTrailers();
 		}
 
 		/// <summary>
@@ -1101,14 +1065,13 @@ namespace net.vieapps.Components.Utility
 		/// <returns></returns>
 		public static async Task WriteAsync(this HttpContext context, byte[] buffer, int offset, int count, int statusCode, Dictionary<string, string> headers, CancellationToken cancellationToken = default)
 		{
-			context.SetResponseHeaders(statusCode, headers, true);
+			context.SetResponseHeaders(statusCode, headers);
 			var length = count > 0 ? count : (buffer.Length - offset);
 #if NETSTANDARD2_0
 			await context.Response.Body.WriteAsync(buffer, offset, length, cancellationToken).ConfigureAwait(false);
 #else
 			await context.Response.Body.WriteAsync(buffer.AsMemory(offset, length),	cancellationToken).ConfigureAwait(false);
 #endif
-			context.AppendTrailers();
 		}
 
 		/// <summary>
