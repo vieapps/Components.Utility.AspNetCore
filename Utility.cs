@@ -73,7 +73,7 @@ namespace net.vieapps.Components.Utility
 			=> WebSocket.AgentName = $"{AspNetCoreUtilityService.ServerName} WebSockets";
 		#endregion
 
-		#region Extensions for working with environments
+		#region Extensions: working with environments
 		/// <summary>
 		/// Gets the approriate HTTP Status Code of the exception
 		/// </summary>
@@ -530,7 +530,7 @@ namespace net.vieapps.Components.Utility
 			=> context.GetRequestUri().GenerateETag(prefix, queryIncluded);
 		#endregion
 
-		#region Read data from request
+		#region Extensions: read data from request
 		/// <summary>
 		/// Reads data from request body asynchronously
 		/// </summary>
@@ -571,7 +571,7 @@ namespace net.vieapps.Components.Utility
 		}
 		#endregion
 
-		#region Helpers: redirect, writes, flush, ...
+		#region Extensions: redirect, writes, flush, ...
 		/// <summary>
 		/// Redirects the response by send the redirect status code (301 or 302) to client
 		/// </summary>
@@ -680,7 +680,7 @@ namespace net.vieapps.Components.Utility
 		}
 		#endregion
 
-		#region Helpers: set response headers
+		#region Extensions: set response headers
 		static Dictionary<string, string> Normalize(this Dictionary<string, string> headers, Dictionary<string, string> values, Action<Dictionary<string, string>> onCompleted = null)
 		{
 			headers = new Dictionary<string, string>(headers ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
@@ -964,11 +964,12 @@ namespace net.vieapps.Components.Utility
 		/// </summary>
 		/// <param name="context"></param>
 		/// <param name="stream">The stream to write</param>
+		/// <param name="statusCode">The status code</param>
 		/// <param name="headers">The headers</param>
 		/// <param name="cookies">The cookies</param>
 		/// <param name="cancellationToken">The cancellation token</param>
 		/// <returns></returns>
-		public static async Task WriteAsync(this HttpContext context, Stream stream, Dictionary<string, string> headers, IEnumerable<Cookie> cookies, CancellationToken cancellationToken)
+		public static async Task WriteAsync(this HttpContext context, Stream stream, int statusCode, Dictionary<string, string> headers, IEnumerable<Cookie> cookies, CancellationToken cancellationToken)
 		{
 			if (headers != null && headers.TryGetValue("ETag", out var eTag) && !string.IsNullOrWhiteSpace(eTag))
 			{
@@ -997,13 +998,25 @@ namespace net.vieapps.Components.Utility
 			if (asPartialContent && startBytes > 0)
 				stream.Seek(startBytes, SeekOrigin.Begin);
 
-			context.SetResponseHeaders(asPartialContent ? (int)HttpStatusCode.PartialContent : (int)HttpStatusCode.OK, headers, true);
+			context.SetResponseHeaders(asPartialContent ? (int)HttpStatusCode.PartialContent : statusCode, headers, true);
 #if !NETSTANDARD2_0
 			await context.Response.StartAsync(cancellationToken).ConfigureAwait(false);
 #endif
 			await StreamCopyOperation.CopyToAsync(stream, context.Response.Body, length, AspNetCoreUtilityService.BufferSize, cancellationToken).ConfigureAwait(false);
 			context.AppendTrailers();
 		}
+
+		/// <summary>
+		/// Writes the stream to the output response body
+		/// </summary>
+		/// <param name="context"></param>
+		/// <param name="stream">The stream to write</param>
+		/// <param name="headers">The headers</param>
+		/// <param name="cookies">The cookies</param>
+		/// <param name="cancellationToken">The cancellation token</param>
+		/// <returns></returns>
+		public static Task WriteAsync(this HttpContext context, Stream stream, Dictionary<string, string> headers, IEnumerable<Cookie> cookies, CancellationToken cancellationToken)
+			=> context.WriteAsync(stream, (int)HttpStatusCode.OK, headers, cookies, cancellationToken);
 
 		/// <summary>
 		/// Writes the stream to the output response body
@@ -1082,12 +1095,13 @@ namespace net.vieapps.Components.Utility
 		/// <param name="buffer"></param>
 		/// <param name="offset"></param>
 		/// <param name="count"></param>
+		/// <param name="statusCode">The status code</param>
 		/// <param name="headers"></param>
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
-		public static async Task WriteAsync(this HttpContext context, byte[] buffer, int offset, int count, Dictionary<string, string> headers, CancellationToken cancellationToken = default)
+		public static async Task WriteAsync(this HttpContext context, byte[] buffer, int offset, int count, int statusCode, Dictionary<string, string> headers, CancellationToken cancellationToken = default)
 		{
-			context.SetResponseHeaders((int)HttpStatusCode.OK, headers, true);
+			context.SetResponseHeaders(statusCode, headers, true);
 			var length = count > 0 ? count : (buffer.Length - offset);
 #if NETSTANDARD2_0
 			await context.Response.Body.WriteAsync(buffer, offset, length, cancellationToken).ConfigureAwait(false);
@@ -1096,6 +1110,31 @@ namespace net.vieapps.Components.Utility
 #endif
 			context.AppendTrailers();
 		}
+
+		/// <summary>
+		/// Writes binary data to the response body
+		/// </summary>
+		/// <param name="context"></param>
+		/// <param name="buffer"></param>
+		/// <param name="statusCode">The status code</param>
+		/// <param name="headers"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static Task WriteAsync(this HttpContext context, byte[] buffer, int statusCode, Dictionary<string, string> headers, CancellationToken cancellationToken = default)
+			=> context.WriteAsync(buffer, 0, 0, statusCode, headers, cancellationToken);
+
+		/// <summary>
+		/// Writes binary data to the response body
+		/// </summary>
+		/// <param name="context"></param>
+		/// <param name="buffer"></param>
+		/// <param name="offset"></param>
+		/// <param name="count"></param>
+		/// <param name="headers"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static Task WriteAsync(this HttpContext context, byte[] buffer, int offset, int count, Dictionary<string, string> headers, CancellationToken cancellationToken = default)
+			=> context.WriteAsync(buffer, offset, count, (int)HttpStatusCode.OK, headers, cancellationToken);
 
 		/// <summary>
 		/// Writes binary data to the response body
