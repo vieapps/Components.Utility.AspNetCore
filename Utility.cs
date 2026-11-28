@@ -11,7 +11,6 @@ using System.Reflection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.Extensions.Caching.Distributed;
@@ -197,24 +196,6 @@ namespace net.vieapps.Components.Utility
 		/// <returns></returns>
 		public static string GetHttpCacheControl(this HttpContext context, int sMaxAge, bool isImmutable = false)
 			=> context.GetHttpCacheControl(false, 0, sMaxAge, isImmutable);
-
-		static FileExtensionContentTypeProvider MimeTypeProvider { get; } = new FileExtensionContentTypeProvider();
-
-		/// <summary>
-		/// Gets the MIME type of a file
-		/// </summary>
-		/// <param name="filename"></param>
-		/// <returns></returns>
-		public static string GetMimeType(this string filename)
-			=> AspNetCoreUtilityService.MimeTypeProvider.TryGetContentType(filename, out var mimeType) && !string.IsNullOrWhiteSpace(mimeType) ? mimeType : "application/octet-stream; charset=utf-8";
-
-		/// <summary>
-		/// Gets the MIME type of a file
-		/// </summary>
-		/// <param name="fileInfo"></param>
-		/// <returns></returns>
-		public static string GetMimeType(this FileInfo fileInfo)
-			=> fileInfo?.Name?.GetMimeType() ?? "application/octet-stream";
 
 		/// <summary>
 		/// Parses the query of an uri
@@ -528,6 +509,23 @@ namespace net.vieapps.Components.Utility
 		/// <returns></returns>
 		public static string GenerateETag(this HttpContext context, string prefix = null, bool queryIncluded = false)
 			=> context.GetRequestUri().GenerateETag(prefix, queryIncluded);
+
+		/// <summary>
+		/// Determines the user in this request is crawlerbot or not
+		/// </summary>
+		/// <param name="context"></param>
+		/// <param name="name"></param>
+		/// <returns></returns>
+		public static bool IsCrawlerbot(this HttpContext context, out string name)
+			=> (context.GetUserAgent() ?? "").IsCrawlerbot(out name);
+
+		/// <summary>
+		/// Determines the user in this request is crawlerbot or not
+		/// </summary>
+		/// <param name="context"></param>
+		/// <returns></returns>
+		public static bool IsCrawlerbot(this HttpContext context)
+			=> context.IsCrawlerbot(out var _);
 		#endregion
 
 		#region Extensions: read data from request
