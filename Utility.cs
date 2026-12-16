@@ -23,10 +23,6 @@ using net.vieapps.Components.WebSockets;
 using net.vieapps.Components.Security;
 #endregion
 
-#if !SIGN
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("VIEApps.Components.XUnitTests")]
-#endif
-
 namespace net.vieapps.Components.Utility
 {
 	/// <summary>

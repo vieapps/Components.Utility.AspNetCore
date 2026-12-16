@@ -7,8 +7,6 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Primitives;
-using Microsoft.Extensions.Logging;
-using net.vieapps.Components.Caching;
 #endregion
 
 namespace net.vieapps.Components.Utility
