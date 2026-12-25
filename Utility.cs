@@ -131,7 +131,7 @@ namespace net.vieapps.Components.Utility
 				html += $"<div>Stack:</div>\r\n<blockquote>{stack.Replace("<", "&lt;").Replace(">", "&gt;").Replace("\n", "<br/>").Replace("\r", "").Replace("\t", "")}</blockquote>\r\n";
 			html += $"<hr/>\r\n"
 				+ $"<div>{(!string.IsNullOrWhiteSpace(correlationID) ? $"Correlation ID: {correlationID} - " : "")}"
-				+ $"Powered by {context.GetServerName()} v{Assembly.GetCallingAssembly().GetVersion(false)}</div>\r\n"
+				+ $"Powered by {context.GetServerName()} v{Assembly.GetEntryAssembly().GetVersion(false)}</div>\r\n"
 				+ "</body>\r\n</html>";
 			return html;
 		}
@@ -709,7 +709,7 @@ namespace net.vieapps.Components.Utility
 			headers = (headers ?? new Dictionary<string, string>()).Normalize(new Dictionary<string, string>
 			{
 				["Server"] = AspNetCoreUtilityService.AddServerNameIntoResponseHeader ? context.GetServerName() : null,
-				["X-Powered-By"] = AspNetCoreUtilityService.AddPoweredByIntoResponseHeader ? $"{context.GetServerName()} {Assembly.GetCallingAssembly().GetVersion(false)}" : null
+				["X-Powered-By"] = AspNetCoreUtilityService.AddPoweredByIntoResponseHeader ? $"{context.GetServerName()} {Assembly.GetEntryAssembly().GetVersion(false)}" : null
 			});
 
 			long elapsedMilliseconds = -1;
